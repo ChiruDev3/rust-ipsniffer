@@ -1,79 +1,60 @@
-use std::io;
-use serde::Deserialize;
-use colored::*;
+use std::{env, process};
+use std::net::IpAddr;
+use std::str::FromStr;
 
-#[derive(Deserialize,Debug)]
-struct WeatherResponse{
-    weather:Vec<Weather>,
-    main:Main,
-    wind:Wind,
-    name:String,
-    #[serde(rename = "cod")]
-    _cod:i32,
-}
-#[derive(Deserialize,Debug)]
-struct Weather{
-    description:String,
-}
-#[derive(Deserialize,Debug)]
-struct Main{
-    temp:f64,
-    humidity:f64,
-    pressure:f64
-}
-#[derive(Debug,Deserialize)]
-struct Wind{
-    speed:f64,
+use clap::builder::Str;
+struct Arguments{
+    flag:String,
+    ipaddr:IpAddr,
+    threads:u8,
 }
 
-fn get_weather_info(city:&str,country_code:&str,api_key:&str)->Result<WeatherResponse,Box<dyn std::error::Error>>{
-    let url:String = format!("https://api.openweathermap.org/data/2.5/weather?q={},{}&appid={}",city,country_code,api_key);
-    let response = reqwest::blocking::get(&url)?;
-    let response_json:WeatherResponse = response.json::<WeatherResponse>()?;
-    Ok(response_json)
-}
-fn disply_weather_info(response:&WeatherResponse){
-    let description:&String = &response.weather[0].description;
-    let temperature:f64 = response.main.temp;
-    let humidity:f64 = response.main.humidity;
-    let pressure:f64 = response.main.pressure;
-    let wind_speed:f64 = response.wind.speed;
-    let weather_text:String = format!(
-        "Weather in {} {}
-        > Temperature : {:.1}%
-        > Humidity : {:.1}%
-        > Pressure : {:.1}hPa
-        > Wind Speed : {:.1}m/s
-        ",
-        response.name,
-        description,
-        temperature,
-        humidity,
-        pressure, 
-        wind_speed
-
-    );
-    println!("{}",weather_text);
-}
-
-fn main(){
-    println!("{}","welcome to weather station".bright_yellow());
-    loop{
-        println!("{}","please enter the name of the city".bright_green());
-        let mut  city = String::new();
-        io::stdin().read_line(&mut city).expect("failed to read city");
-        let mut country_code = String::new();
-        io::stdin().read_line(&mut country_code).expect("unable to read ");
-        let city = city.trim();
-        let country_code = country_code.trim();
-        let api_key = "1065e306dea4550e1f5e8ab12ffd984a";
-        match get_weather_info(city, country_code, api_key) {
-            Ok(response)=>{
-                disply_weather_info(&response);
-            }
-            Err(err)=>{
-                eprintln!("err{}", err)
+impl Arguments {
+    fn new(args:&[String])->Result<Arguments,&'static str>{
+        if args.len() < 2{
+            return Err("too low arguments")
+        }else if args.len() > 4{
+            return Err("too many arguments")
+        }
+        let f = args[1].clone();
+        if let Ok(ipaddr) = IpAddr::from_str(&f){
+            return Ok(Arguments { flag:String::from(""), ipaddr, threads:4 })
+        }else {
+            let flag = args[1].clone();
+            if flag.contains("-h")||flag.contains("-help")&&args.len()==2{
+                println!("usage of -j to select how many threads you want");
+                return Err("-help")
+            }else if flag.contains("-h")|| flag.contains("-help") {
+                return Err("too many arguments");
+            }else if flag.contains("-j"){
+                let ipaddr = match IpAddr::from_str(&args[3]) {
+                    Ok(s) =>s,
+                    Err(_) => return Err("not a valid ip address must be ipv4 or ipv6")
+                };
+                let threads = match args[2].parse::<u8>(){
+                    Ok(s) =>s,
+                    Err(_)=> return Err("unable to parst the thread number")
+                };
+                return Ok(Arguments { flag, ipaddr, threads });
+            }else {
+                return Err("invalid syntax");
             }
         }
     }
+}
+
+fn main(){
+    let args:Vec<String> = env::args().collect();
+    let program = args[0].clone();
+    let arguments = Arguments::new(&args).unwrap_or_else(
+        |err|{
+            if err.contains("-help"){
+                process::exit(0);
+            }else {
+                eprintln!("error in parsing arguments ");
+                process::exit(0);
+            }
+        }
+    );
+
 }
